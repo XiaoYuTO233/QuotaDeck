@@ -1,8 +1,10 @@
 package io.github.xiaoyuto233.quotadeck.ui.dashboard
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.xiaoyuto233.quotadeck.domain.model.AccountWithQuotas
 import io.github.xiaoyuto233.quotadeck.domain.model.DashboardSortMode
 import io.github.xiaoyuto233.quotadeck.domain.model.PlatformType
@@ -10,6 +12,7 @@ import io.github.xiaoyuto233.quotadeck.domain.provider.ProviderFetchResult
 import io.github.xiaoyuto233.quotadeck.domain.repository.AccountRepository
 import io.github.xiaoyuto233.quotadeck.domain.repository.SettingsRepository
 import io.github.xiaoyuto233.quotadeck.domain.usecase.RefreshAccountsUseCase
+import io.github.xiaoyuto233.quotadeck.widget.QuotaWidgetUpdater
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +42,7 @@ sealed interface DashboardEvent {
 
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val accountRepository: AccountRepository,
     private val settingsRepository: SettingsRepository,
     private val refreshAccountsUseCase: RefreshAccountsUseCase,
@@ -121,6 +125,7 @@ class DashboardViewModel @Inject constructor(
             isRefreshingAll.value = true
             try {
                 val outcomes = refreshAccountsUseCase.refreshAll()
+                QuotaWidgetUpdater.updateAll(appContext)
                 val failedCount = outcomes.count { it.result is ProviderFetchResult.Failure }
                 if (outcomes.isNotEmpty()) {
                     if (failedCount == 0) {
@@ -141,6 +146,7 @@ class DashboardViewModel @Inject constructor(
             refreshingAccountIds.update { it + accountId }
             try {
                 refreshAccountsUseCase.refreshAccount(accountId)
+                QuotaWidgetUpdater.updateAll(appContext)
             } finally {
                 refreshingAccountIds.update { it - accountId }
             }
@@ -172,6 +178,7 @@ class DashboardViewModel @Inject constructor(
         pendingDelete.value = null
         viewModelScope.launch {
             accountRepository.deleteAccount(target.account.id)
+            QuotaWidgetUpdater.updateAll(appContext)
         }
     }
 }

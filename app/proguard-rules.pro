@@ -18,3 +18,11 @@
 # OkHttp
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Jetpack Glance ActionCallback reflection constructors
+-keep class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+
+# QuickJS-kt JNI
+-keep class com.dokar.quickjs.** { *; }

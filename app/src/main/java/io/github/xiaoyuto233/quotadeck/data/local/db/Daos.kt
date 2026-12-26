@@ -72,6 +72,9 @@ interface CustomScriptDao {
     @Query("SELECT * FROM custom_scripts ORDER BY updatedAtEpochMs DESC")
     fun observeAll(): Flow<List<CustomScriptEntity>>
 
+    @Query("SELECT * FROM custom_scripts ORDER BY updatedAtEpochMs DESC")
+    suspend fun getAll(): List<CustomScriptEntity>
+
     @Query("SELECT * FROM custom_scripts WHERE id = :scriptId LIMIT 1")
     suspend fun getById(scriptId: String): CustomScriptEntity?
 

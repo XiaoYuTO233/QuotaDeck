@@ -19,13 +19,13 @@
   - 内置平台：**DeepSeek**（`/user/balance` 多币种余额与赠金/充值明细）、**OpenCode Go**（`/zen/go/v1/usage` 5h/周/月三窗口进度与重置倒计时）
   - Material 3 界面（支持 Android 12+ 动态取色、深浅色切换、简体中文/英文双语）
   - 扁平卡片仪表盘（平台筛选、手动/平台/最近更新排序、手动调序、Room 离线缓存秒开）
-- **Phase 2（进行中）**：
-  - 轻量级无 SDK 签名引擎：**阿里云百炼**（`ACS3-HMAC-SHA256` V3 签名）、**火山方舟**（类 AWS SigV4 签名）
-  - **Google Antigravity** 云端 OAuth 按需刷新与模型分组配额解析
-  - 账号级 Cookie 快照隔离 + `Mutex` 串行锁 WebView 模块：**OpenCode Zen**、**OpenAI Codex 订阅版**（隐藏 WebView 绕过 Cloudflare 403）、**硅基流动 SiliconFlow**（JS 抓取 + 网页控制台兜底）
-- **Phase 3（规划中）**：
-  - 嵌入式 **QuickJS** 声明式脚本引擎（兼容 CC Switch `({ request, extractor })` 格式）+ 测试沙箱 + 纯脚本导入/导出
-  - **Jetpack Glance** 桌面小组件（适配 2×2 / 4×2，自选 1–4 个账号，右上角一键手动刷新）
+- **Phase 2（已完成）**：
+  - 轻量级无 SDK 签名引擎：**阿里云百炼**（`ACS3-HMAC-SHA256` V3 签名）、**火山方舟**（类 AWS SigV4 签名），同时支持移动端隔离 WebView 费用中心登录与剪贴板 AK/SK 一键识别
+  - **Google Antigravity** RFC 8252 Chrome Custom Tabs + 本地回环 OAuth PKCE 登录、桌面端 OAuth JSON 一键导入与模型分组配额解析
+  - 账号级 Cookie 快照隔离 + `Mutex` 串行锁 WebView 模块：**OpenCode Zen**、**OpenAI Codex 订阅版**（隐藏 WebView 两步提取 Session Token 绕过 Cloudflare 403）、**硅基流动 SiliconFlow**（JS 抓取 + 网页控制台兜底）
+- **Phase 3（已完成）**：
+  - 嵌入式 **QuickJS** 声明式脚本引擎（兼容 CC Switch `({ request, extractor })` 格式与 `{{apiKey}}`/`{{baseUrl}}`/`{{accessToken}}`/`{{userId}}` 占位符）+ 实时测试沙箱 + 内置常用模板 + 纯脚本 JSON 导入/导出（零凭证）
+  - **Jetpack Glance** 桌面小组件（响应式 2×2 / 4×2 布局，自选 1–4 个固定账号，右上角一键手动刷新，`updatePeriodMillis="0"` 零后台轮询）
 
 ## 构建与测试
 

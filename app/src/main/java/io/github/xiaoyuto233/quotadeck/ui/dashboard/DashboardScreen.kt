@@ -22,9 +22,11 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -42,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,16 +73,20 @@ import io.github.xiaoyuto233.quotadeck.R
 import io.github.xiaoyuto233.quotadeck.domain.model.AccountWithQuotas
 import io.github.xiaoyuto233.quotadeck.domain.model.DashboardSortMode
 import io.github.xiaoyuto233.quotadeck.domain.model.FetchStatus
+import io.github.xiaoyuto233.quotadeck.domain.model.PlatformType
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.SiliconFlowProvider
 import io.github.xiaoyuto233.quotadeck.ui.components.PlatformAccentDot
 import io.github.xiaoyuto233.quotadeck.ui.components.QuotaItemRow
 import io.github.xiaoyuto233.quotadeck.ui.components.displayNameRes
 import io.github.xiaoyuto233.quotadeck.ui.components.formatRelativeUpdatedTime
+import io.github.xiaoyuto233.quotadeck.ui.webview.WebViewSessionActivity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     onAddAccount: () -> Unit,
     onEditAccount: (String) -> Unit,
+    onOpenScripts: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -157,6 +164,12 @@ fun DashboardScreen(
                                 )
                             }
                         }
+                    }
+                    IconButton(onClick = onOpenScripts) {
+                        Icon(
+                            imageVector = Icons.Rounded.Code,
+                            contentDescription = stringResource(R.string.action_scripts),
+                        )
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
@@ -467,11 +480,56 @@ private fun QuotaAccountCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = formatRelativeUpdatedTime(context, item.account.lastUpdatedAtEpochMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formatRelativeUpdatedTime(context, item.account.lastUpdatedAtEpochMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val consoleTarget = when (item.account.platformType) {
+                    PlatformType.SILICONFLOW ->
+                        SiliconFlowProvider.CONSOLE_LOGIN_URL to
+                            SiliconFlowProvider.CAPTURE_ORIGINS
+                    PlatformType.ALIYUN_BAILIAN ->
+                        io.github.xiaoyuto233.quotadeck.engine.nativeprovider.AliyunBailianProvider.CONSOLE_BILLING_URL to
+                            io.github.xiaoyuto233.quotadeck.engine.nativeprovider.AliyunBailianProvider.CAPTURE_ORIGINS
+                    PlatformType.VOLCENGINE_ARK ->
+                        io.github.xiaoyuto233.quotadeck.engine.nativeprovider.VolcengineArkProvider.CONSOLE_FINANCE_URL to
+                            io.github.xiaoyuto233.quotadeck.engine.nativeprovider.VolcengineArkProvider.CAPTURE_ORIGINS
+                    else -> null
+                }
+                if (consoleTarget != null) {
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                WebViewSessionActivity.createConsoleFallbackIntent(
+                                    context = context,
+                                    accountId = item.account.id,
+                                    url = consoleTarget.first,
+                                    title = item.account.alias,
+                                    origins = consoleTarget.second,
+                                ),
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.action_open_console),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
         }
     }
 }

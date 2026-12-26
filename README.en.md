@@ -19,13 +19,13 @@ A **pure on-device (no relay server, zero background polling)** native Android a
   - Built-in providers: **DeepSeek** (`/user/balance` multi-currency balance + granted/topped-up breakdown), **OpenCode Go** (`/zen/go/v1/usage` 5h/weekly/monthly windows + reset countdown)
   - Material 3 UI with Android 12+ Dynamic Color, Light/Dark mode, and Simplified Chinese / English localization
   - Flat dashboard cards with platform filter, manual/platform/recent sorting, manual reorder, and Room offline cache
-- **Phase 2 (In Progress)**:
-  - Lightweight zero-SDK HMAC-SHA256 signers: **Alibaba Bailian** (`ACS3-HMAC-SHA256` V3), **Volcengine Ark** (V4)
-  - **Google Antigravity** on-demand cloud OAuth refresh & per-model quota parsing
-  - Per-account Cookie snapshot isolation + `Mutex`-serialized WebView module: **OpenCode Zen**, **OpenAI Codex Subscription** (hidden WebView bypassing Cloudflare 403), **SiliconFlow** (JS extraction + in-app console fallback)
-- **Phase 3 (Planned)**:
-  - Embedded **QuickJS** declarative JS script engine (CC Switch `({ request, extractor })` compatible) + Test Sandbox + script-only import/export
-  - **Jetpack Glance** home screen widgets (2×2 & 4×2, 1–4 pinned accounts, manual tap-to-refresh)
+- **Phase 2 (Completed)**:
+  - Lightweight zero-SDK HMAC-SHA256 signers: **Alibaba Bailian** (`ACS3-HMAC-SHA256` V3), **Volcengine Ark** (V4), plus mobile-friendly isolated WebView billing console login and 1-tap clipboard AK/SK parsing
+  - **Google Antigravity** RFC 8252 Chrome Custom Tabs + loopback OAuth PKCE flow, desktop OAuth JSON clipboard import, and per-model quota parsing
+  - Per-account Cookie snapshot isolation + `Mutex`-serialized WebView module: **OpenCode Zen**, **OpenAI Codex Subscription** (two-step hidden WebView session token + usage fetch bypassing Cloudflare 403), **SiliconFlow** (JS extraction + in-app console fallback)
+- **Phase 3 (Completed)**:
+  - Embedded **QuickJS** declarative JS script engine (CC Switch `({ request, extractor })` compatible with `{{apiKey}}`/`{{baseUrl}}`/`{{accessToken}}`/`{{userId}}` placeholders) + live Test Sandbox + starter templates + script-only JSON import/export (zero credentials)
+  - **Jetpack Glance** home screen widgets (responsive 2×2 & 4×2 layouts, 1–4 pinned accounts via configuration activity, manual tap-to-refresh, `updatePeriodMillis="0"` zero background polling)
 
 ## Build & Test
 

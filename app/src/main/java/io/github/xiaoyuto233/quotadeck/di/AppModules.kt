@@ -17,13 +17,26 @@ import io.github.xiaoyuto233.quotadeck.data.local.prefs.AppPreferencesDataStore
 import io.github.xiaoyuto233.quotadeck.data.local.security.CredentialVault
 import io.github.xiaoyuto233.quotadeck.data.network.OkHttpClientFactory
 import io.github.xiaoyuto233.quotadeck.data.repository.AccountRepositoryImpl
+import io.github.xiaoyuto233.quotadeck.data.repository.ScriptRepositoryImpl
 import io.github.xiaoyuto233.quotadeck.domain.model.PlatformType
 import io.github.xiaoyuto233.quotadeck.domain.provider.ProviderRegistry
 import io.github.xiaoyuto233.quotadeck.domain.provider.QuotaProvider
 import io.github.xiaoyuto233.quotadeck.domain.repository.AccountRepository
+import io.github.xiaoyuto233.quotadeck.domain.repository.ScriptRepository
 import io.github.xiaoyuto233.quotadeck.domain.repository.SettingsRepository
+import io.github.xiaoyuto233.quotadeck.engine.js.CustomScriptProvider
+import io.github.xiaoyuto233.quotadeck.engine.js.JsScriptEvaluator
+import io.github.xiaoyuto233.quotadeck.engine.js.QuickJsEvaluatorImpl
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.AliyunBailianProvider
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.AntigravityProvider
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.CodexProvider
 import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.DeepSeekProvider
 import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.OpenCodeGoProvider
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.OpenCodeZenProvider
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.SiliconFlowProvider
+import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.VolcengineArkProvider
+import io.github.xiaoyuto233.quotadeck.engine.webview.AndroidWebViewSessionManager
+import io.github.xiaoyuto233.quotadeck.engine.webview.HiddenWebViewExecutor
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
@@ -95,10 +108,50 @@ abstract class BindingsModule {
     abstract fun bindAccountRepository(impl: AccountRepositoryImpl): AccountRepository
 
     @Binds
+    @Singleton
+    abstract fun bindScriptRepository(impl: ScriptRepositoryImpl): ScriptRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindJsScriptEvaluator(impl: QuickJsEvaluatorImpl): JsScriptEvaluator
+
+    @Binds
+    @Singleton
+    abstract fun bindHiddenWebViewExecutor(impl: AndroidWebViewSessionManager): HiddenWebViewExecutor
+
+    @Binds
     @IntoSet
     abstract fun bindDeepSeekProvider(impl: DeepSeekProvider): QuotaProvider
 
     @Binds
     @IntoSet
     abstract fun bindOpenCodeGoProvider(impl: OpenCodeGoProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindOpenCodeZenProvider(impl: OpenCodeZenProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindAntigravityProvider(impl: AntigravityProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindCodexProvider(impl: CodexProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindSiliconFlowProvider(impl: SiliconFlowProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindAliyunBailianProvider(impl: AliyunBailianProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindVolcengineArkProvider(impl: VolcengineArkProvider): QuotaProvider
+
+    @Binds
+    @IntoSet
+    abstract fun bindCustomScriptProvider(impl: CustomScriptProvider): QuotaProvider
 }

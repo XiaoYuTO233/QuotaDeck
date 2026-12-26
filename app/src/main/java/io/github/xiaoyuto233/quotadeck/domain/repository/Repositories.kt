@@ -5,6 +5,7 @@ import io.github.xiaoyuto233.quotadeck.domain.model.Account
 import io.github.xiaoyuto233.quotadeck.domain.model.AccountWithQuotas
 import io.github.xiaoyuto233.quotadeck.domain.model.AppLanguage
 import io.github.xiaoyuto233.quotadeck.domain.model.AppSettings
+import io.github.xiaoyuto233.quotadeck.domain.model.CustomScript
 import io.github.xiaoyuto233.quotadeck.domain.model.DashboardSortMode
 import io.github.xiaoyuto233.quotadeck.domain.model.FetchStatus
 import io.github.xiaoyuto233.quotadeck.domain.model.QuotaItem
@@ -32,6 +33,14 @@ interface AccountRepository {
         fetchedAtEpochMs: Long,
         clearCachedQuotas: Boolean,
     )
+}
+
+interface ScriptRepository {
+    fun observeScripts(): Flow<List<CustomScript>>
+    suspend fun getScript(scriptId: String): CustomScript?
+    suspend fun getAllScripts(): List<CustomScript>
+    suspend fun saveScript(script: CustomScript)
+    suspend fun deleteScript(scriptId: String)
 }
 
 interface SettingsRepository {

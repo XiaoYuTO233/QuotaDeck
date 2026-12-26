@@ -16,9 +16,22 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties().apply {
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 fun signingProp(propKey: String, envKey: String): String? {
     return keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
         ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+}
+
+fun localConfigProp(propKey: String, envKey: String): String {
+    return (localProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+        ?: "").replace("\"", "\\\"")
 }
 
 val releaseStoreFile = signingProp("storeFile", "RELEASE_STORE_FILE")
@@ -47,6 +60,17 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+
+        buildConfigField(
+            "String",
+            "DEFAULT_ANTIGRAVITY_CLIENT_ID",
+            "\"${localConfigProp("antigravity.oauth.clientId", "ANTIGRAVITY_OAUTH_CLIENT_ID")}\"",
+        )
+        buildConfigField(
+            "String",
+            "DEFAULT_ANTIGRAVITY_CLIENT_SECRET",
+            "\"${localConfigProp("antigravity.oauth.clientSecret", "ANTIGRAVITY_OAUTH_CLIENT_SECRET")}\"",
+        )
     }
 
     signingConfigs {
@@ -117,6 +141,7 @@ ksp {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -143,10 +168,21 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.tink.android)
+    implementation(libs.quickjs.kt)
+
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+}
+
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("io.github.dokar3:quickjs-kt-android"))
+            .using(module("io.github.dokar3:quickjs-kt-jvm:${libs.versions.quickjsKt.get()}"))
+    }
 }

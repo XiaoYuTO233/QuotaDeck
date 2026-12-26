@@ -94,7 +94,12 @@ fun SettingsScreen(
                                 count = themeOptions.size,
                             ),
                         ) {
-                            Text(stringResource(labelRes))
+                            Text(
+                                text = stringResource(labelRes),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -141,7 +146,12 @@ fun SettingsScreen(
                             count = langOptions.size,
                         ),
                     ) {
-                        Text(stringResource(labelRes))
+                        Text(
+                            text = stringResource(labelRes),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

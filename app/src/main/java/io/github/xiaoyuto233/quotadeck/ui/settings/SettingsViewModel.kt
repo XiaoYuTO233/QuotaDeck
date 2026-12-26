@@ -1,14 +1,17 @@
 package io.github.xiaoyuto233.quotadeck.ui.settings
 
+import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.xiaoyuto233.quotadeck.domain.model.AppLanguage
 import io.github.xiaoyuto233.quotadeck.domain.model.AppSettings
 import io.github.xiaoyuto233.quotadeck.domain.model.ThemeMode
 import io.github.xiaoyuto233.quotadeck.domain.repository.SettingsRepository
+import io.github.xiaoyuto233.quotadeck.widget.QuotaWidgetUpdater
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -17,6 +20,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -41,12 +45,15 @@ class SettingsViewModel @Inject constructor(
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
             settingsRepository.setLanguage(language)
-            val locales = if (language == AppLanguage.SYSTEM) {
+            val targetLocales = if (language == AppLanguage.SYSTEM) {
                 LocaleListCompat.getEmptyLocaleList()
             } else {
                 LocaleListCompat.forLanguageTags(language.tag)
             }
-            AppCompatDelegate.setApplicationLocales(locales)
+            if (AppCompatDelegate.getApplicationLocales() != targetLocales) {
+                AppCompatDelegate.setApplicationLocales(targetLocales)
+            }
+            QuotaWidgetUpdater.updateAll(appContext)
         }
     }
 }
