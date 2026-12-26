@@ -1,46 +1,48 @@
 # QuotaDeck
 
-A pure on-device Android application (no relay server, zero background polling) for monitoring AI API balances and subscription quota windows in one unified dashboard.
+[简体中文](README.md) | [English](README.en.md)
 
-> Detailed requirements & multi-phase architecture: [docs/requirements-and-architecture.md](docs/requirements-and-architecture.md)
+一款**纯端侧（无中转服务器、零后台轮询）**的 Android 原生应用，用于在一个统一界面中安全、防风控地查询并展示主流 AI 编程工具、大模型 API 平台与国产云厂商的**账户余额**与**订阅窗口限额**。
 
-## Security & Anti-Risk Principles
+> 详细项目需求与分阶段架构方案见：[docs/requirements-and-architecture.md](docs/requirements-and-architecture.md)
 
-- **100% On-Device Encrypted Vault**: All API keys and session credentials are encrypted locally via **Google Tink (`AES256-GCM`)** backed by **Android Keystore** with per-account Associated Data binding.
-- **No Cloud Backup / No Credential Export**: `android:allowBackup="false"` and `data_extraction_rules.xml` exclude all local storage. Export is restricted solely to custom JS scripts (Phase 3) with zero credential data.
-- **Zero Background Polling**: No WorkManager or periodic background timers exist. Quotas are fetched strictly on manual pull-to-refresh, single-card refresh, or widget tap-to-refresh.
+## 核心安全与防风控原则
 
-## Phased Roadmap
+- **100% 纯端侧加密保险箱**：所有 API Key、云厂商 AK/SK、OAuth 凭证与 Cookie 快照均通过 **Google Tink (`AES256-GCM`) + Android Keystore** 本地加密存储，并与 `accountId` 绑定 Associated Data 防跨账号密文替换。
+- **关闭云备份 & 严禁凭证导出**：已禁用 Android 自动备份与设备迁移（`android:allowBackup="false"` 与 `data_extraction_rules.xml`）；后续仅允许导入/导出不含任何凭证的自定义 JS 脚本。
+- **彻底零后台轮询**：全应用不引入 WorkManager 或任何后台定时任务，仅在用户手动下拉刷新、点击单卡刷新或点击桌面小组件刷新时发起请求，最大程度规避 `429` 限流与挤掉桌面端登录态（顶号）风险。
 
-- **Phase 1 (Current MVP)**:
-  - Multi-account management (per-account alias, optional custom Base URL, pre-save **Test & Preview**)
-  - Native providers: **DeepSeek** (`/user/balance`), **OpenCode Go** (`/zen/go/v1/usage` 5h/weekly/monthly windows)
-  - Material 3 UI with Dynamic Color, Light/Dark mode, Simplified Chinese & English bilingual support
-  - Flat dashboard cards with platform filter, manual/platform/recent sorting, and Room offline cache
-- **Phase 2 (Planned)**:
-  - Lightweight HMAC-SHA256 signers: **Alibaba Bailian** (V3), **Volcengine Ark** (V4)
-  - **Google Antigravity** cloud OAuth refresh provider
-  - Per-account Cookie snapshot isolation + Mutex-serialized WebView module: **OpenCode Zen**, **OpenAI Codex**, **SiliconFlow** (with console web fallback)
-- **Phase 3 (Planned)**:
-  - Embedded **QuickJS** declarative JS script engine (CC Switch `({ request, extractor })` compatible) + Test Sandbox + script-only import/export
-  - **Jetpack Glance** home screen widgets (2×2 & 4×2, 1–4 pinned accounts, manual tap refresh)
+## 分阶段路线图
 
-## Build & Test
+- **Phase 1（已完成 MVP 闭环）**：
+  - 同平台多账号管理（独立别名、可选自定义 Base URL、保存前**「测试连接并预览」**）
+  - 内置平台：**DeepSeek**（`/user/balance` 多币种余额与赠金/充值明细）、**OpenCode Go**（`/zen/go/v1/usage` 5h/周/月三窗口进度与重置倒计时）
+  - Material 3 界面（支持 Android 12+ 动态取色、深浅色切换、简体中文/英文双语）
+  - 扁平卡片仪表盘（平台筛选、手动/平台/最近更新排序、手动调序、Room 离线缓存秒开）
+- **Phase 2（进行中）**：
+  - 轻量级无 SDK 签名引擎：**阿里云百炼**（`ACS3-HMAC-SHA256` V3 签名）、**火山方舟**（类 AWS SigV4 签名）
+  - **Google Antigravity** 云端 OAuth 按需刷新与模型分组配额解析
+  - 账号级 Cookie 快照隔离 + `Mutex` 串行锁 WebView 模块：**OpenCode Zen**、**OpenAI Codex 订阅版**（隐藏 WebView 绕过 Cloudflare 403）、**硅基流动 SiliconFlow**（JS 抓取 + 网页控制台兜底）
+- **Phase 3（规划中）**：
+  - 嵌入式 **QuickJS** 声明式脚本引擎（兼容 CC Switch `({ request, extractor })` 格式）+ 测试沙箱 + 纯脚本导入/导出
+  - **Jetpack Glance** 桌面小组件（适配 2×2 / 4×2，自选 1–4 个账号，右上角一键手动刷新）
+
+## 构建与测试
 
 ```bash
-# Run JVM unit tests
+# 运行 JVM 单元测试
 ./gradlew testDebugUnitTest
 
-# Assemble Debug APK
+# 构建 Debug APK
 ./gradlew assembleDebug
 
-# Run Android Lint
+# 运行 Android Lint 静态检查
 ./gradlew lintDebug
 ```
 
-## Release Signing
+## Release 构建签名
 
-Signing keystores and passwords are strictly excluded via `.gitignore`. Provide them locally via `keystore.properties` (root directory) or environment variables (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`):
+签名密钥库与密码已通过 `.gitignore` 严格排除。构建 Release 版时请在项目根目录提供本地 `keystore.properties`，或配置环境变量（`RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`）：
 
 ```properties
 storeFile=release.keystore
