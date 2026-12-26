@@ -1,0 +1,91 @@
+package io.github.xiaoyuto233.quotadeck.domain.model
+
+enum class EngineTrack {
+    NATIVE_API,
+    NATIVE_SIGNED,
+    NATIVE_OAUTH,
+    NATIVE_WEBVIEW,
+    JS_SCRIPT,
+}
+
+enum class PlatformType(
+    val engineTrack: EngineTrack,
+    val defaultBaseUrl: String?,
+    val supportsBaseUrlOverride: Boolean,
+    val isAvailable: Boolean,
+    val phaseLabel: String,
+    val accentHex: Long,
+) {
+    DEEPSEEK(
+        engineTrack = EngineTrack.NATIVE_API,
+        defaultBaseUrl = "https://api.deepseek.com",
+        supportsBaseUrlOverride = true,
+        isAvailable = true,
+        phaseLabel = "Phase 1",
+        accentHex = 0xFF4D6BFE,
+    ),
+    OPENCODE_GO(
+        engineTrack = EngineTrack.NATIVE_API,
+        defaultBaseUrl = "https://opencode.ai/zen/go",
+        supportsBaseUrlOverride = true,
+        isAvailable = true,
+        phaseLabel = "Phase 1",
+        accentHex = 0xFF0EA5E9,
+    ),
+    OPENCODE_ZEN(
+        engineTrack = EngineTrack.NATIVE_WEBVIEW,
+        defaultBaseUrl = "https://opencode.ai",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFF6366F1,
+    ),
+    ANTIGRAVITY(
+        engineTrack = EngineTrack.NATIVE_OAUTH,
+        defaultBaseUrl = "https://cloudcode-pa.googleapis.com",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFF10B981,
+    ),
+    CODEX(
+        engineTrack = EngineTrack.NATIVE_WEBVIEW,
+        defaultBaseUrl = "https://chatgpt.com",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFF14B8A6,
+    ),
+    SILICONFLOW(
+        engineTrack = EngineTrack.NATIVE_WEBVIEW,
+        defaultBaseUrl = "https://cloud.siliconflow.cn",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFF8B5CF6,
+    ),
+    ALIYUN_BAILIAN(
+        engineTrack = EngineTrack.NATIVE_SIGNED,
+        defaultBaseUrl = "https://business.aliyuncs.com",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFFFF6A00,
+    ),
+    VOLCENGINE_ARK(
+        engineTrack = EngineTrack.NATIVE_SIGNED,
+        defaultBaseUrl = "https://open.volcengineapi.com",
+        supportsBaseUrlOverride = false,
+        isAvailable = false,
+        phaseLabel = "Phase 2",
+        accentHex = 0xFF2563EB,
+    ),
+    CUSTOM_SCRIPT(
+        engineTrack = EngineTrack.JS_SCRIPT,
+        defaultBaseUrl = null,
+        supportsBaseUrlOverride = true,
+        isAvailable = false,
+        phaseLabel = "Phase 3",
+        accentHex = 0xFFEC4899,
+    ),
+}

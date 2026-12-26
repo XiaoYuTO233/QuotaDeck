@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QuotaDeck</string>
+
+    <!-- Navigation & Actions -->
+    <string name="action_add_account">Add account</string>
+    <string name="action_refresh_all">Refresh all</string>
+    <string name="action_refresh_card">Refresh</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_back">Back</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_test_connection">Test &amp; Preview</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_filter_all">All</string>
+    <string name="dashboard_sort_manual">Manual order</string>
+    <string name="dashboard_sort_platform">By platform</string>
+    <string name="dashboard_sort_recent">Recently updated</string>
+    <string name="dashboard_empty_title">No accounts yet</string>
+    <string name="dashboard_empty_body">Add a DeepSeek or OpenCode Go account to monitor balances and subscription windows locally. No relay server, no background polling.</string>
+    <string name="dashboard_never_fetched">Not refreshed yet — pull down or tap refresh</string>
+    <string name="dashboard_updated_just_now">Updated just now</string>
+    <string name="dashboard_updated_minutes_ago">Updated %1$dm ago</string>
+    <string name="dashboard_updated_hours_ago">Updated %1$dh ago</string>
+    <string name="dashboard_updated_days_ago">Updated %1$dd ago</string>
+    <string name="dashboard_reset_in_days_hours">Resets in %1$dd %2$dh</string>
+    <string name="dashboard_reset_in_hours_mins">Resets in %1$dh %2$dm</string>
+    <string name="dashboard_reset_in_mins">Resets in %1$dm</string>
+    <string name="dashboard_reset_soon">Resets soon</string>
+    <string name="dashboard_used_percent">%1$.1f%% used</string>
+    <string name="dashboard_remaining_percent">%1$.1f%% left</string>
+    <string name="dashboard_delete_confirm_title">Delete account?</string>
+    <string name="dashboard_delete_confirm_body">Remove \"%1$s\" and permanently erase its local encrypted credentials and cached quotas?</string>
+    <string name="dashboard_refresh_done">Refresh complete</string>
+    <string name="dashboard_refresh_partial_error">%1$d account(s) failed to refresh</string>
+
+    <!-- Platforms -->
+    <string name="platform_deepseek">DeepSeek</string>
+    <string name="platform_opencode_go">OpenCode Go</string>
+    <string name="platform_opencode_zen">OpenCode Zen</string>
+    <string name="platform_antigravity">Google Antigravity</string>
+    <string name="platform_codex">OpenAI Codex</string>
+    <string name="platform_siliconflow">SiliconFlow</string>
+    <string name="platform_aliyun_bailian">Alibaba Bailian</string>
+    <string name="platform_volcengine_ark">Volcengine Ark</string>
+    <string name="platform_custom_script">Custom JS Script</string>
+    <string name="platform_coming_soon">Planned · %1$s</string>
+
+    <!-- Account Editor -->
+    <string name="editor_title_add">Add Account</string>
+    <string name="editor_title_edit">Edit Account</string>
+    <string name="editor_section_platform">Platform</string>
+    <string name="editor_field_alias">Account alias</string>
+    <string name="editor_field_alias_hint">e.g. Personal / Work Key</string>
+    <string name="editor_field_api_key">API Key</string>
+    <string name="editor_field_api_key_hint">Stored locally in Android Keystore</string>
+    <string name="editor_field_base_url">Custom Base URL (optional)</string>
+    <string name="editor_field_base_url_helper">Leave empty to use default: %1$s</string>
+    <string name="editor_toggle_secret">Toggle visibility</string>
+    <string name="editor_testing">Testing connection…</string>
+    <string name="editor_preview_title">Connection verified</string>
+    <string name="editor_preview_error_title">Connection failed (%1$s)</string>
+    <string name="editor_validation_alias_required">Please enter an account alias</string>
+    <string name="editor_validation_key_required">Please enter an API Key</string>
+    <string name="editor_validation_url_invalid">Base URL must start with https:// or http://</string>
+    <string name="editor_key_saved_hint">Leave unchanged to keep saved key, or paste a new key</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Material You dynamic color</string>
+    <string name="settings_dynamic_color_desc">Match wallpaper colors on Android 12+</string>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_zh">简体中文</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_section_privacy">Privacy &amp; Anti-Risk</string>
+    <string name="settings_privacy_local_title">100% On-Device Encrypted Vault</string>
+    <string name="settings_privacy_local_desc">All keys are encrypted with Google Tink (AES256-GCM) backed by Android Keystore. Cloud backup and credential export are disabled.</string>
+    <string name="settings_privacy_manual_title">Zero Background Polling</string>
+    <string name="settings_privacy_manual_desc">No background timers or WorkManager jobs are scheduled. Quotas are fetched only when you manually refresh.</string>
+    <string name="settings_version">Version %1$s</string>
+</resources>
