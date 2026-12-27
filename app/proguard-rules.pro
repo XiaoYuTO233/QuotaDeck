@@ -19,9 +19,15 @@
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
-# Jetpack Glance ActionCallback reflection constructors
+# Jetpack Glance ActionCallback reflection constructors & widget classes
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     public <init>();
+}
+-keep class io.github.xiaoyuto233.quotadeck.widget.** { *; }
+
+# WebView @JavascriptInterface bridges
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
 }
 
 # QuickJS-kt JNI
