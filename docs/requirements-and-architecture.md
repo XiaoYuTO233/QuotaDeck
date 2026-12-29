@@ -91,3 +91,16 @@ $$\text{Star分} = \frac{\log_{10}(\text{Stars} + 1)}{\log_{10}(164100 + 1)} \ti
 * **Phase 1（MVP 核心闭环）**：搭建 Compose 主界面、Room 缓存、加密凭证存储、`QuotaProvider` 抽象，接入 DeepSeek 与 OpenCode Go。
 * **Phase 2（复杂原生适配）**：实现阿里云 V3 / 火山引擎 V4 轻量签名，以及内置/隐藏 WebView 模块（接入 OpenCode Zen、Codex 订阅版与硅基流动兜底），接入 Antigravity 云端 OAuth 刷新。
 * **Phase 3（扩展性与体验增强）**：集成 `androidx.javascriptengine` 实现兼容 CC Switch 的自定义脚本与测试沙箱，最后补齐 Jetpack Glance 桌面小组件。
+
+### 3.5 Antigravity 隔离登录实验
+
+- 账号编辑页提供独立的实验性入口。应用查询能打开授权地址的浏览器，优先检查默认处理程序。仅当 `CustomTabsClient.isEphemeralBrowsingSupported` 确认支持时，才对相同包名调用 `CustomTabsIntent.Builder.setEphemeralBrowsingEnabled(true)`。缺少能力或启动失败时，保留普通登录和复制链接两个由用户主动选择的入口。浏览器创建并销毁临时会话。[Chrome 官方指南](https://developer.chrome.com/docs/android/custom-tabs/guide-ephemeral-tab)
+- AndroidX Browser `1.9.0` 是包含所需 API 的首个稳定版本。其 AAR 要求 `compileSdk 36` 和 AGP `8.9.1` 或更高，本项目使用 AGP `8.9.2` 与 Gradle `8.11.1`，最低运行版本为 API 26，目标版本为 API 35。Chrome 文档区分支持 Ephemeral Custom Tabs 的版本（136 起）和可查询能力的版本（137.0.7141.0 起），实际以浏览器报告为准。[AndroidX Browser 发布说明](https://developer.android.com/jetpack/androidx/releases/browser)
+- 三种入口共用同一 OAuth 授权码流程（PKCE S256、每次生成新 state、`http://localhost:<port>/oauth-callback`）。监听器只绑定 `127.0.0.1`，检查本次回调与 state。外部无痕页也可手动粘贴当前尝试的回调。关掉浏览器标签后，可返回编辑页点「取消」，等待回调最长 3 分钟。凭证随用户保存按账号加密，配额查询仍按需用 `refresh_token` 换取访问令牌，全程零后台轮询。
+- 本实验使用 Custom Tabs，以保留现有 HTTP 回环地址。Auth Tab 支持自定义 scheme 或经 Digital Asset Links 验证的 HTTPS 回调。Google 要求使用符合平台的客户端类型与安全浏览器，对 Android 类型 OAuth 客户端禁用 loopback。现有 OAuth 配置必须获得 Google 授权服务器接受，浏览器隔离和手动粘贴回调都无法改变这一点。[Chrome Auth Tab 指南](https://developer.chrome.com/docs/android/custom-tabs/guide-auth-tab) · [Google OAuth 政策](https://developers.google.com/identity/protocols/oauth2/policies) · [Google 回环迁移说明](https://developers.google.com/identity/protocols/oauth2/resources/loopback-migration)
+
+#### 验收步骤
+
+1. 运行 `./gradlew testDebugUnitTest lintDebug assembleDebug`。JVM 测试用模拟浏览器检查能力筛选、启动目标和显式回退，用本地回环和模拟端点验证回调、PKCE 换码、取消、超时和重复提交。
+2. 在装有支持隔离的浏览器的 Android 设备上，用授权测试配置打开「新增账号 → Google Antigravity → 使用隔离标签页登录（实验性）」。确认浏览器的隔离标识、常用浏览器登录状态没有带入、关闭后再次打开是新会话。用不报告支持的浏览器复验，确认提示出现且没有启动普通浏览器标签，随后分别选择普通登录和复制链接，确认原入口可用。
+3. 用获准的测试账号分别验证回环返回和手动粘贴。取消后重试、等待超时、快速点按登录，并用两个账号分别授权保存和手动刷新，确认各自的凭证与配额显示对应。端到端 Google 授权和浏览器的实际 Cookie 隔离需要在 Android 设备上验收。

@@ -1,12 +1,9 @@
 package io.github.xiaoyuto233.quotadeck.ui.account
 
 import android.app.Activity
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -125,26 +122,6 @@ fun AccountEditorScreen(
                     context.getString(R.string.editor_webview_capture_success, cookieCount)
             }
             Toast.makeText(context, toastText, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is AccountEditorEvent.LaunchBrowserOAuth -> {
-                    val uri = Uri.parse(event.authUrl)
-                    runCatching {
-                        CustomTabsIntent.Builder()
-                            .setShowTitle(true)
-                            .build()
-                            .launchUrl(context, uri)
-                    }.onFailure {
-                        runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -335,11 +312,14 @@ fun AccountEditorScreen(
                         onToggleSecret = { showSecret = !showSecret },
                         onClientIdChange = viewModel::updateOAuthClientId,
                         onClientSecretChange = viewModel::updateOAuthClientSecret,
-                        onStartCustomTabsOAuth = { viewModel.startAntigravityOAuth(launchBrowser = true) },
+                        onStartCustomTabsOAuth = {
+                            viewModel.startAntigravityOAuth { url -> launchRegularAntigravityTab(context, url) }
+                        },
+                        onStartEphemeralOAuth = {
+                            viewModel.startAntigravityOAuth { url -> launchEphemeralAntigravityTab(context, url) }
+                        },
                         onCopyIncognitoUrl = {
-                            if (uiState.oauthAuthUrl.isNullOrBlank()) {
-                                viewModel.startAntigravityOAuth(launchBrowser = false)
-                            }
+                            viewModel.startAntigravityOAuth()
                             viewModel.uiState.value.oauthAuthUrl?.let { url ->
                                 clipboard.setText(AnnotatedString(url))
                                 Toast.makeText(
@@ -381,9 +361,11 @@ fun AccountEditorScreen(
                         onToggleSecret = { showSecret = !showSecret },
                         isError = uiState.validationError == EditorValidationError.OAUTH_REQUIRED,
                         supportingText = null,
+                        enabled = !uiState.isOAuthInProgress,
                     )
                     OutlinedTextField(
                         value = uiState.projectId,
+                        enabled = !uiState.isOAuthInProgress,
                         onValueChange = viewModel::updateProjectId,
                         label = { Text(stringResource(R.string.editor_field_project_id)) },
                         singleLine = true,
@@ -391,6 +373,7 @@ fun AccountEditorScreen(
                     )
                     OutlinedTextField(
                         value = uiState.authJson,
+                        enabled = !uiState.isOAuthInProgress,
                         onValueChange = viewModel::updateAuthJson,
                         label = { Text(stringResource(R.string.editor_field_auth_json_antigravity)) },
                         minLines = 3,
@@ -609,6 +592,7 @@ fun AccountEditorScreen(
                 }
                 OutlinedTextField(
                     value = uiState.customBaseUrl,
+                    enabled = !uiState.isOAuthInProgress,
                     onValueChange = viewModel::updateCustomBaseUrl,
                     label = { Text(stringResource(R.string.editor_field_base_url)) },
                     placeholder = { Text(defaultUrlHint) },
@@ -637,7 +621,7 @@ fun AccountEditorScreen(
             ) {
                 OutlinedButton(
                     onClick = viewModel::testConnection,
-                    enabled = !uiState.isTesting && !uiState.isSaving,
+                    enabled = !uiState.isTesting && !uiState.isSaving && !uiState.isOAuthInProgress,
                     modifier = Modifier.weight(1f),
                 ) {
                     if (uiState.isTesting) {
@@ -656,7 +640,7 @@ fun AccountEditorScreen(
 
                 Button(
                     onClick = viewModel::save,
-                    enabled = !uiState.isTesting && !uiState.isSaving,
+                    enabled = !uiState.isTesting && !uiState.isSaving && !uiState.isOAuthInProgress,
                     modifier = Modifier.weight(1f),
                 ) {
                     if (uiState.isSaving) {
@@ -754,12 +738,15 @@ private fun AntigravityOAuthCard(
     onClientIdChange: (String) -> Unit,
     onClientSecretChange: (String) -> Unit,
     onStartCustomTabsOAuth: () -> Unit,
+    onStartEphemeralOAuth: () -> Unit,
     onCopyIncognitoUrl: () -> Unit,
     onImportJsonFromClipboard: () -> Unit,
     onManualCallbackChange: (String) -> Unit,
     onSubmitManualCallback: () -> Unit,
     onCancelOAuth: () -> Unit,
 ) {
+    val canStart = !uiState.isOAuthInProgress && !uiState.isTesting && !uiState.isSaving
+    val waitingForCallback = uiState.oauthAuthUrl != null
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -777,6 +764,7 @@ private fun AntigravityOAuthCard(
 
             OutlinedButton(
                 onClick = onImportJsonFromClipboard,
+                enabled = !uiState.isOAuthInProgress,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -786,6 +774,7 @@ private fun AntigravityOAuthCard(
 
             OutlinedTextField(
                 value = uiState.oauthClientId,
+                enabled = !uiState.isOAuthInProgress,
                 onValueChange = onClientIdChange,
                 label = { Text(stringResource(R.string.editor_field_oauth_client_id)) },
                 placeholder = { Text("xxxx.apps.googleusercontent.com") },
@@ -814,11 +803,12 @@ private fun AntigravityOAuthCard(
                 onToggleSecret = onToggleSecret,
                 isError = false,
                 supportingText = null,
+                enabled = !uiState.isOAuthInProgress,
             )
 
             FilledTonalButton(
                 onClick = onStartCustomTabsOAuth,
-                enabled = !uiState.isOAuthInProgress,
+                enabled = canStart,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null)
@@ -827,7 +817,33 @@ private fun AntigravityOAuthCard(
             }
 
             OutlinedButton(
+                onClick = onStartEphemeralOAuth,
+                enabled = canStart,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.editor_antigravity_oauth_ephemeral))
+            }
+
+            val browserError = when (uiState.oauthBrowserError) {
+                AntigravityBrowserError.EPHEMERAL_UNAVAILABLE ->
+                    R.string.editor_antigravity_oauth_ephemeral_unavailable
+                AntigravityBrowserError.EPHEMERAL_LAUNCH_FAILED ->
+                    R.string.editor_antigravity_oauth_ephemeral_failed
+                AntigravityBrowserError.BROWSER_UNAVAILABLE ->
+                    R.string.editor_antigravity_oauth_browser_unavailable
+                null -> null
+            }
+            if (browserError != null) {
+                Text(
+                    text = stringResource(browserError),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            OutlinedButton(
                 onClick = onCopyIncognitoUrl,
+                enabled = canStart || waitingForCallback,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -851,7 +867,10 @@ private fun AntigravityOAuthCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.editor_antigravity_oauth_waiting),
+                            text = stringResource(
+                                if (waitingForCallback) R.string.editor_antigravity_oauth_waiting
+                                else R.string.editor_antigravity_oauth_exchanging,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -860,19 +879,21 @@ private fun AntigravityOAuthCard(
                     }
                 }
 
-                OutlinedTextField(
-                    value = uiState.oauthManualCallbackInput,
-                    onValueChange = onManualCallbackChange,
-                    label = { Text(stringResource(R.string.editor_antigravity_oauth_paste_callback)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (uiState.oauthManualCallbackInput.isNotBlank()) {
-                    Button(
-                        onClick = onSubmitManualCallback,
+                if (waitingForCallback) {
+                    OutlinedTextField(
+                        value = uiState.oauthManualCallbackInput,
+                        onValueChange = onManualCallbackChange,
+                        label = { Text(stringResource(R.string.editor_antigravity_oauth_paste_callback)) },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.editor_antigravity_oauth_submit_callback))
+                    )
+                    if (uiState.oauthManualCallbackInput.isNotBlank()) {
+                        Button(
+                            onClick = onSubmitManualCallback,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.editor_antigravity_oauth_submit_callback))
+                        }
                     }
                 }
             }
@@ -915,10 +936,12 @@ private fun SecretTextField(
     onToggleSecret: () -> Unit,
     isError: Boolean,
     supportingText: String?,
+    enabled: Boolean = true,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         label = { Text(label) },
         placeholder = if (placeholder.isNotEmpty()) {
             { Text(placeholder) }

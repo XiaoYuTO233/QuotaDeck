@@ -21,13 +21,21 @@ A **pure on-device (no relay server, zero background polling)** native Android a
   - Flat dashboard cards with platform filter, manual/platform/recent sorting, manual reorder, and Room offline cache
 - **Phase 2 (Completed)**:
   - Lightweight zero-SDK HMAC-SHA256 signers: **Alibaba Bailian** (`ACS3-HMAC-SHA256` V3), **Volcengine Ark** (V4), plus mobile-friendly isolated WebView billing console login and 1-tap clipboard AK/SK parsing
-  - **Google Antigravity** RFC 8252 Chrome Custom Tabs + loopback OAuth PKCE flow, desktop OAuth JSON clipboard import, and per-model quota parsing
+  - **Google Antigravity** browser-based loopback OAuth PKCE flow, desktop OAuth JSON clipboard import, and per-model quota parsing
   - Per-account Cookie snapshot isolation + `Mutex`-serialized WebView module: **OpenCode Zen**, **OpenAI Codex Subscription** (two-step hidden WebView session token + usage fetch bypassing Cloudflare 403), **SiliconFlow** (JS extraction + in-app console fallback)
 - **Phase 3 (Completed)**:
   - Embedded **QuickJS** declarative JS script engine (CC Switch `({ request, extractor })` compatible with `{{apiKey}}`/`{{baseUrl}}`/`{{accessToken}}`/`{{userId}}` placeholders) + live Test Sandbox + starter templates + script-only JSON import/export (zero credentials)
   - **Jetpack Glance** home screen widgets (responsive 2×2 & 4×2 layouts, 1–4 pinned accounts via configuration activity, manual tap-to-refresh, `updatePeriodMillis="0"` zero background polling)
 
+## Experimental Antigravity sign-in
+
+In **Add account → Google Antigravity**, enter the OAuth client ID and select **Sign in with an isolated tab (experimental)**. The browser must advertise support through the official API. Chrome can report support starting at 137.0.7141.0. If support is unavailable or the tab fails to open, choose a regular browser tab (which shares browser sign-in data) or copy the authorization link and open it in an Incognito window. If the loopback callback does not complete automatically, paste the full redirect URL for the current attempt back into QuotaDeck.
+
+The isolated tab uses the existing OAuth client configuration and loopback redirect. Google blocks loopback redirects for Android-type OAuth clients. Browser isolation cannot change which redirects Google accepts. See the [architecture notes and test steps](docs/requirements-and-architecture.md#35-antigravity-隔离登录实验).
+
 ## Build & Test
+
+Install Android SDK 36 to build. The minimum supported Android version is 8.0 (API 26).
 
 ```bash
 # Run JVM unit tests

@@ -2,6 +2,7 @@ package io.github.xiaoyuto233.quotadeck.engine.oauth
 
 import io.github.xiaoyuto233.quotadeck.engine.nativeprovider.AntigravityProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
@@ -17,15 +18,16 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.BufferedInputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.SocketTimeoutException
-import java.net.URLDecoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,17 +60,13 @@ sealed interface AntigravityOAuthResult {
 private data class OAuthCodeTokenResponse(
     @SerialName("access_token") val accessToken: String? = null,
     @SerialName("refresh_token") val refreshToken: String? = null,
-    @SerialName("error") val error: String? = null,
-    @SerialName("error_description") val errorDescription: String? = null,
 )
 
 /**
- * RFC 8252 compliant Google OAuth 2.0 PKCE helper for Antigravity on Android.
+ * Google OAuth 2.0 PKCE flow shared by the Antigravity browser sign-in options.
  *
- * Google blocks accounts.google.com OAuth inside embedded WebViews (Error 403: disallowed_useragent).
- * Instead, this manager pairs Chrome Custom Tabs (with `prompt=consent select_account` for clean
- * multi-account switching) with a temporary loopback-only `127.0.0.1` callback listener, plus a
- * manual copy/paste fallback for users signing in via an external Incognito browser tab.
+ * Authorization uses an external browser. This manager receives the existing localhost redirect
+ * on a temporary IPv4 loopback listener or from a manually pasted redirect URL.
  */
 @Singleton
 class AntigravityOAuthManager @Inject constructor(
@@ -136,99 +134,108 @@ class AntigravityOAuthManager @Inject constructor(
     }
 
     /**
-     * Waits for Google's redirect to `http://localhost:<port>/oauth-callback?code=...&state=...`
-     * on the provided loopback socket, verifies CSRF state, writes a friendly HTML page, and closes the socket.
+     * Waits for this session's redirect. Invalid requests leave the listener open for Google.
      */
     suspend fun awaitLoopbackCode(
         serverSocket: ServerSocket,
-        expectedState: String,
+        session: AntigravityOAuthSession,
         timeoutMs: Long = 180_000L,
     ): Result<String> = withContext(Dispatchers.IO) {
+        val startTime = System.nanoTime()
+        fun remainingMs(): Long = timeoutMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime)
+
         try {
-            serverSocket.soTimeout = 1_000
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline && !serverSocket.isClosed) {
+            while (!serverSocket.isClosed && remainingMs() > 0) {
+                ensureActive()
+                serverSocket.soTimeout = remainingMs().coerceIn(1, 1_000).toInt()
                 val client = try {
                     serverSocket.accept()
                 } catch (_: SocketTimeoutException) {
                     continue
                 }
                 client.use { conn ->
-                    val reader = BufferedReader(InputStreamReader(conn.getInputStream()))
-                    val requestLine = reader.readLine().orEmpty()
-                    val pathWithQuery = requestLine.split(" ").getOrNull(1).orEmpty()
-                    if (!pathWithQuery.startsWith(CALLBACK_PATH)) {
+                    val requestLine = try {
+                        readRequestLine(conn, remainingMs())
+                    } catch (_: IOException) {
+                        return@use
+                    }
+                    ensureActive()
+                    if (remainingMs() <= 0 || serverSocket.isClosed) return@use
+
+                    val request = requestLine.orEmpty().split(' ', limit = 3)
+                    val target = request.getOrNull(1).orEmpty()
+                    if (request.first() != "GET" || target.substringBefore('?') != CALLBACK_PATH) {
                         writeHttpHtml(conn, 404, "Not Found", "Invalid OAuth callback path.")
                         return@use
                     }
 
-                    val parsed = parseCallbackUrl("http://localhost$pathWithQuery", expectedState)
-                    if (parsed.isSuccess) {
-                        writeHttpHtml(
-                            conn,
-                            200,
-                            "OK",
-                            "<h2>QuotaDeck</h2><p>Google authorization succeeded. You can close this tab and return to QuotaDeck.</p>",
-                        )
-                        return@withContext parsed
-                    } else {
-                        val msg = parsed.exceptionOrNull()?.message ?: "Authorization failed"
-                        writeHttpHtml(
-                            conn,
-                            400,
-                            "Bad Request",
-                            "<h2>QuotaDeck</h2><p>Authorization failed: $msg</p>",
-                        )
-                        return@withContext parsed
+                    val parsed = parseCallbackUrl(session.redirectUri + target.removePrefix(CALLBACK_PATH), session)
+                    when {
+                        parsed.isSuccess -> {
+                            writeHttpHtml(
+                                conn,
+                                200,
+                                "OK",
+                                "<h2>QuotaDeck</h2><p>Google authorization received. Close this tab and return to QuotaDeck.</p>",
+                            )
+                            return@withContext parsed
+                        }
+                        parsed.exceptionOrNull() is AuthorizationRejected -> {
+                            writeHttpHtml(conn, 400, "Bad Request", "Google authorization was declined or failed.")
+                            return@withContext parsed
+                        }
+                        else -> writeHttpHtml(conn, 400, "Bad Request", "Invalid OAuth callback.")
                     }
                 }
             }
             Result.failure(IllegalStateException("OAuth sign-in timed out or was cancelled"))
-        } catch (ex: Exception) {
-            Result.failure(ex)
+        } catch (_: IOException) {
+            ensureActive()
+            Result.failure(IllegalStateException("The local OAuth callback listener closed"))
         } finally {
             runCatching { serverSocket.close() }
         }
     }
 
-    /**
-     * Extracts and validates `code` and `state` from either a loopback request path or a manually
-     * pasted redirect URL (e.g. from an Incognito browser tab).
-     */
-    fun parseCallbackUrl(rawUrl: String, expectedState: String?): Result<String> {
-        val trimmed = rawUrl.trim()
-        val httpUrl = trimmed.toHttpUrlOrNull()
+    fun parseCallbackUrl(rawUrl: String, session: AntigravityOAuthSession): Result<String> {
+        val url = rawUrl.trim().toHttpUrlOrNull()
             ?: return Result.failure(IllegalArgumentException("Invalid callback URL"))
-
-        val errorParam = httpUrl.queryParameter("error")
-        if (!errorParam.isNullOrBlank()) {
-            val desc = httpUrl.queryParameter("error_description")
-            return Result.failure(
-                IllegalStateException(if (desc.isNullOrBlank()) errorParam else "$errorParam: $desc"),
-            )
+        val redirect = session.redirectUri.toHttpUrl()
+        if (url.scheme != redirect.scheme || url.host != redirect.host || url.port != redirect.port ||
+            url.encodedPath != redirect.encodedPath || url.encodedUsername.isNotEmpty() ||
+            url.encodedPassword.isNotEmpty() || url.fragment != null
+        ) {
+            return Result.failure(IllegalArgumentException("Callback URL does not match this sign-in"))
         }
-
-        val stateParam = httpUrl.queryParameter("state")
-        if (!expectedState.isNullOrBlank() && stateParam != expectedState) {
+        if (url.queryParameterValues("state").singleOrNull() != session.pkce.state) {
             return Result.failure(IllegalStateException("OAuth state mismatch; please retry sign-in"))
         }
-
-        val code = httpUrl.queryParameter("code")?.trim()
+        if (!url.queryParameter("error").isNullOrBlank()) {
+            return Result.failure(AuthorizationRejected())
+        }
+        val code = url.queryParameterValues("code").singleOrNull()?.trim()
         if (code.isNullOrEmpty()) {
-            // Fallback raw query parse in case of non-standard encoding
-            val rawQuery = trimmed.substringAfter("?", "")
-            val fallbackCode = rawQuery.split("&")
-                .mapNotNull { kv ->
-                    val idx = kv.indexOf('=')
-                    if (idx <= 0) null else kv.substring(0, idx) to URLDecoder.decode(kv.substring(idx + 1), "UTF-8")
-                }
-                .firstOrNull { it.first == "code" }?.second
-            if (fallbackCode.isNullOrBlank()) {
-                return Result.failure(IllegalArgumentException("Missing authorization code in callback URL"))
-            }
-            return Result.success(fallbackCode)
+            return Result.failure(IllegalArgumentException("Missing or ambiguous authorization code in callback URL"))
         }
         return Result.success(code)
+    }
+
+    private class AuthorizationRejected : IllegalStateException("Google authorization was declined or failed")
+
+    private fun readRequestLine(socket: Socket, remainingMs: Long): String? {
+        val input = BufferedInputStream(socket.getInputStream())
+        val readTimeoutMs = remainingMs.coerceIn(1, 1_000)
+        socket.soTimeout = readTimeoutMs.toInt()
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(readTimeoutMs)
+        val line = StringBuilder()
+        while (line.length < 8_192 && System.nanoTime() < deadline) {
+            when (val byte = input.read()) {
+                -1 -> return null
+                '\n'.code -> return line.toString().removeSuffix("\r")
+                else -> line.append(byte.toChar())
+            }
+        }
+        return null
     }
 
     /**
@@ -265,17 +272,18 @@ class AntigravityOAuthManager @Inject constructor(
                 val body = resp.body?.string().orEmpty()
                 val parsed = runCatching { json.decodeFromString<OAuthCodeTokenResponse>(body) }.getOrNull()
                 if (!resp.isSuccessful || parsed?.accessToken.isNullOrBlank()) {
-                    val detail = parsed?.errorDescription ?: parsed?.error ?: body.take(180)
                     return@withContext AntigravityOAuthResult.Failure(
-                        "Token exchange failed (HTTP ${resp.code}): $detail",
+                        "Google token exchange failed (HTTP ${resp.code})",
                     )
                 }
                 parsed!!
             }
-        } catch (ex: Exception) {
-            return@withContext AntigravityOAuthResult.Failure("Token exchange error: ${ex.message}")
+        } catch (_: IOException) {
+            ensureActive()
+            return@withContext AntigravityOAuthResult.Failure("Network error during Google token exchange")
         }
 
+        ensureActive()
         val accessToken = tokenResp.accessToken!!
         val refreshToken = tokenResp.refreshToken?.trim().orEmpty()
         if (refreshToken.isEmpty()) {
@@ -287,6 +295,7 @@ class AntigravityOAuthManager @Inject constructor(
         val discoveredProjectId = withTimeoutOrNull(10_000L) {
             discoverProjectId(accessToken, cloudCodeBaseUrl)
         }
+        ensureActive()
         val discoveredEmail = withTimeoutOrNull(8_000L) {
             fetchUserEmail(accessToken, userInfoUrl)
         }
@@ -307,7 +316,7 @@ class AntigravityOAuthManager @Inject constructor(
     fun discoverProjectId(
         accessToken: String,
         cloudCodeBaseUrl: String = AntigravityProvider.DEFAULT_CLOUDCODE_BASE,
-    ): String? {
+    ): String? = runCatching {
         val url = "${cloudCodeBaseUrl.trimEnd('/')}/v1internal:loadCodeAssist"
         val body = """{"metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}}"""
         val req = Request.Builder()
@@ -316,15 +325,12 @@ class AntigravityOAuthManager @Inject constructor(
             .header("Authorization", "Bearer $accessToken")
             .header("User-Agent", AntigravityProvider.USER_AGENT)
             .build()
-
-        return runCatching {
-            okHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
-                extractProjectId(obj)
-            }
-        }.getOrNull()
-    }
+        okHttpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val obj = json.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+            extractProjectId(obj)
+        }
+    }.getOrNull()
 
     private fun extractProjectId(obj: JsonObject): String? {
         val projElem = obj["cloudaicompanionProject"] ?: return null
@@ -350,12 +356,14 @@ class AntigravityOAuthManager @Inject constructor(
         }.getOrNull()
     }
 
-    private fun writeHttpHtml(socket: java.net.Socket, code: Int, reason: String, htmlBody: String) {
+    private fun writeHttpHtml(socket: Socket, code: Int, reason: String, htmlBody: String) {
         val html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>body{font-family:sans-serif;padding:32px;text-align:center;color:#0f172a}</style></head><body>$htmlBody</body></html>"
         val bodyBytes = html.toByteArray(Charsets.UTF_8)
         val response = buildString {
             append("HTTP/1.1 $code $reason\r\n")
             append("Content-Type: text/html; charset=utf-8\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Referrer-Policy: no-referrer\r\n")
             append("Content-Length: ${bodyBytes.size}\r\n")
             append("Connection: close\r\n\r\n")
         }

@@ -2,9 +2,11 @@ package io.github.xiaoyuto233.quotadeck.engine.oauth
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,6 +14,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,7 +68,7 @@ class AntigravityOAuthManagerTest {
         val waitJob = async(Dispatchers.IO) {
             manager.awaitLoopbackCode(
                 serverSocket = socket,
-                expectedState = session.pkce.state,
+                session = session,
                 timeoutMs = 10_000L,
             )
         }
@@ -86,12 +90,86 @@ class AntigravityOAuthManagerTest {
 
     @Test
     fun `parseCallbackUrl rejects mismatched state`() {
-        val res = manager.parseCallbackUrl(
-            rawUrl = "http://localhost:51121/oauth-callback?code=abc&state=wrong",
-            expectedState = "expected_state",
-        )
-        assertTrue(res.isFailure)
-        assertTrue(res.exceptionOrNull()!!.message!!.contains("state", ignoreCase = true))
+        val (socket, session) = manager.openLoopbackSession("test-client", preferredPort = 0)
+        socket.use {
+            val result = manager.parseCallbackUrl("${session.redirectUri}?code=abc&state=wrong", session)
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()!!.message!!.contains("state", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun `manual callback requires the exact redirect and a single state and code`() {
+        val (socket, session) = manager.openLoopbackSession("test-client", preferredPort = 0)
+        socket.use {
+            val query = "code=code%2Bvalue&state=${session.pkce.state}"
+            val redirect = session.redirectUri
+            assertEquals("code+value", manager.parseCallbackUrl("$redirect?$query", session).getOrThrow())
+            listOf(
+                "$redirect-extra?$query",
+                "https://localhost:${session.port}/oauth-callback?$query",
+                "http://example.test:${session.port}/oauth-callback?$query",
+                "http://localhost:1/oauth-callback?$query",
+                "$redirect?$query&code=duplicate",
+                "$redirect?$query&state=${session.pkce.state}",
+            ).forEach { assertTrue(manager.parseCallbackUrl(it, session).isFailure) }
+        }
+    }
+
+    @Test
+    fun `callback from a different account attempt does not consume the current session`() = runBlocking {
+        val (oldSocket, oldSession) = manager.openLoopbackSession("first-client", preferredPort = 0)
+        oldSocket.close()
+        val (socket, session) = manager.openLoopbackSession("second-client", preferredPort = 0)
+        socket.use {
+            assertNotEquals(oldSession.pkce.state, session.pkce.state)
+            assertNotEquals(oldSession.pkce.codeVerifier, session.pkce.codeVerifier)
+            val result = async { manager.awaitLoopbackCode(socket, session, timeoutMs = 5_000L) }
+
+            assertEquals(404, callbackStatus("${session.redirectUri}-extra?code=other&state=${session.pkce.state}"))
+            assertEquals(400, callbackStatus("${session.redirectUri}?error=access_denied&state=${oldSession.pkce.state}"))
+            assertEquals(400, callbackStatus("${session.redirectUri}?code=old&state=${oldSession.pkce.state}"))
+            assertEquals(200, callbackStatus("${session.redirectUri}?code=current&state=${session.pkce.state}"))
+            assertEquals("current", result.await().getOrThrow())
+            assertTrue(socket.isClosed)
+        }
+    }
+
+    @Test
+    fun `Google denial with valid state closes the listener without echoing error parameters`() = runBlocking {
+        val (socket, session) = manager.openLoopbackSession("test-client", preferredPort = 0)
+        socket.use {
+            val wait = async { manager.awaitLoopbackCode(socket, session, timeoutMs = 5_000L) }
+            val url = "${session.redirectUri}?error=access_denied&error_description=do-not-echo&state=${session.pkce.state}"
+            withContext(Dispatchers.IO) {
+                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    assertEquals(400, response.code)
+                    assertFalse(response.body!!.string().contains("do-not-echo"))
+                }
+            }
+            assertTrue(wait.await().isFailure)
+            assertTrue(socket.isClosed)
+        }
+    }
+
+    @Test
+    fun `loopback timeout closes the listener`() = runBlocking {
+        val (socket, session) = manager.openLoopbackSession("test-client", preferredPort = 0)
+        val result = withTimeout(5_000L) { manager.awaitLoopbackCode(socket, session, timeoutMs = 80L) }
+        assertTrue(result.exceptionOrNull()!!.message!!.contains("timed out"))
+        assertTrue(socket.isClosed)
+    }
+
+    @Test
+    fun `cancellation closes the socket and discards the attempt`() = runBlocking {
+        val (socket, session) = manager.openLoopbackSession("test-client", preferredPort = 0)
+        socket.use {
+            val wait = async { manager.awaitLoopbackCode(socket, session, timeoutMs = 30_000L) }
+            // A request synchronizes with the listener before cancelling while it waits for Google.
+            assertEquals(404, callbackStatus("${session.redirectUri}-extra"))
+            withTimeout(5_000L) { wait.cancelAndJoin() }
+            assertTrue(socket.isClosed)
+        }
     }
 
     @Test
@@ -131,5 +209,11 @@ class AntigravityOAuthManagerTest {
         assertEquals("1//refresh_999", outcome.refreshToken)
         assertEquals("nice-key-29jrc", outcome.projectId)
         assertEquals("dev@example.com", outcome.email)
+        val tokenRequest = server.takeRequest()
+        assertTrue(tokenRequest.body.readUtf8().contains("code_verifier=verifier-abc"))
+    }
+
+    private suspend fun callbackStatus(url: String): Int = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).build()).execute().use { it.code }
     }
 }

@@ -21,13 +21,21 @@
   - 扁平卡片仪表盘（平台筛选、手动/平台/最近更新排序、手动调序、Room 离线缓存秒开）
 - **Phase 2（已完成）**：
   - 轻量级无 SDK 签名引擎：**阿里云百炼**（`ACS3-HMAC-SHA256` V3 签名）、**火山方舟**（类 AWS SigV4 签名），同时支持移动端隔离 WebView 费用中心登录与剪贴板 AK/SK 一键识别
-  - **Google Antigravity** RFC 8252 Chrome Custom Tabs + 本地回环 OAuth PKCE 登录、桌面端 OAuth JSON 一键导入与模型分组配额解析
+  - **Google Antigravity** 浏览器 + 本地回环 OAuth PKCE 登录、桌面端 OAuth JSON 一键导入与模型分组配额解析
   - 账号级 Cookie 快照隔离 + `Mutex` 串行锁 WebView 模块：**OpenCode Zen**、**OpenAI Codex 订阅版**（隐藏 WebView 两步提取 Session Token 绕过 Cloudflare 403）、**硅基流动 SiliconFlow**（JS 抓取 + 网页控制台兜底）
 - **Phase 3（已完成）**：
   - 嵌入式 **QuickJS** 声明式脚本引擎（兼容 CC Switch `({ request, extractor })` 格式与 `{{apiKey}}`/`{{baseUrl}}`/`{{accessToken}}`/`{{userId}}` 占位符）+ 实时测试沙箱 + 内置常用模板 + 纯脚本 JSON 导入/导出（零凭证）
   - **Jetpack Glance** 桌面小组件（响应式 2×2 / 4×2 布局，自选 1–4 个固定账号，右上角一键手动刷新，`updatePeriodMillis="0"` 零后台轮询）
 
+## Antigravity 隔离登录实验
+
+在「新增账号 → Google Antigravity」中填写 OAuth Client ID，然后选择「使用隔离标签页登录（实验性）」。浏览器必须通过官方 API 报告支持，Chrome 从 137.0.7141.0 起可报告此能力。若缺少支持或启动失败，页面会提示，可自行选择普通登录（共享浏览器登录状态），也可以复制授权链接并在外部浏览器的无痕窗口打开。回环没有自动完成时，可以将本次登录的完整回调 URL 粘贴回 QuotaDeck。
+
+隔离选项沿用现有 OAuth 客户端配置和回环回调。Google 对 Android 类型客户端禁用回环重定向，隔离标签页无法改变授权服务器的校验规则。兼容性与验收步骤见[架构文档](docs/requirements-and-architecture.md#35-antigravity-隔离登录实验)。
+
 ## 构建与测试
+
+构建需要 Android SDK 36，最低运行版本为 Android 8.0（API 26）。
 
 ```bash
 # 运行 JVM 单元测试

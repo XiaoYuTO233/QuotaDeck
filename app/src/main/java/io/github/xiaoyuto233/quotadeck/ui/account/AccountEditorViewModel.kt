@@ -22,14 +22,12 @@ import io.github.xiaoyuto233.quotadeck.engine.oauth.AntigravityOAuthResult
 import io.github.xiaoyuto233.quotadeck.engine.oauth.AntigravityOAuthSession
 import io.github.xiaoyuto233.quotadeck.widget.QuotaWidgetUpdater
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.net.ServerSocket
 import java.util.UUID
 import javax.inject.Inject
@@ -72,7 +70,7 @@ data class AccountEditorUiState(
     val isOAuthInProgress: Boolean = false,
     val oauthAuthUrl: String? = null,
     val oauthManualCallbackInput: String = "",
-    val oauthStatusMessage: String? = null,
+    val oauthBrowserError: AntigravityBrowserError? = null,
     val oauthErrorMessage: String? = null,
     val oauthAuthorized: Boolean = false,
     val webviewCaptureSuccess: Boolean? = null,
@@ -88,10 +86,6 @@ data class AccountEditorUiState(
 
     val selectedScript: CustomScript?
         get() = availableScripts.firstOrNull { it.id == selectedScriptId }
-}
-
-sealed interface AccountEditorEvent {
-    data class LaunchBrowserOAuth(val authUrl: String) : AccountEditorEvent
 }
 
 @HiltViewModel
@@ -114,13 +108,17 @@ class AccountEditorViewModel @Inject constructor(
     )
     val uiState: StateFlow<AccountEditorUiState> = _uiState.asStateFlow()
 
-    private val _events = MutableSharedFlow<AccountEditorEvent>()
-    val events: SharedFlow<AccountEditorEvent> = _events.asSharedFlow()
-
     private var loadedExistingAccount: Account? = null
     private var loadedExistingCredentials: CredentialPayload? = null
-    private var activeOAuthSession: AntigravityOAuthSession? = null
-    private var activeLoopbackSocket: ServerSocket? = null
+    private data class OAuthAttempt(
+        val socket: ServerSocket,
+        val session: AntigravityOAuthSession,
+        val clientId: String,
+        val clientSecret: String?,
+        val cloudCodeBaseUrl: String,
+    )
+
+    private var oauthAttempt: OAuthAttempt? = null
     private var oauthJob: Job? = null
 
     init {
@@ -319,12 +317,14 @@ class AccountEditorViewModel @Inject constructor(
     }
 
     /**
-     * Starts an RFC 8252 Chrome Custom Tabs + 127.0.0.1 loopback OAuth 2.0 PKCE login session.
-     * If [launchBrowser] is true, emits an event to open Custom Tabs; if false, prepares the URL
-     * for copying into an Incognito browser tab while still listening on localhost.
+     * Opens the shared loopback session. Without a launcher, the URL is available for Incognito copy.
      */
-    fun startAntigravityOAuth(launchBrowser: Boolean) {
+    internal fun startAntigravityOAuth(launchBrowser: ((String) -> AntigravityBrowserError?)? = null) {
         val state = _uiState.value
+        if (state.selectedPlatform != PlatformType.ANTIGRAVITY ||
+            state.isOAuthInProgress || state.isSaving || state.isTesting
+        ) return
+
         val clientId = state.oauthClientId.trim()
         if (clientId.isEmpty()) {
             _uiState.update { it.copy(validationError = EditorValidationError.OAUTH_CLIENT_ID_REQUIRED) }
@@ -335,46 +335,54 @@ class AccountEditorViewModel @Inject constructor(
             return
         }
 
-        cancelAntigravityOAuth()
-
         val (socket, session) = try {
             antigravityOAuthManager.openLoopbackSession(clientId)
-        } catch (ex: Exception) {
+        } catch (_: IOException) {
             _uiState.update {
-                it.copy(oauthErrorMessage = "Failed to open local OAuth callback port: ${ex.message}")
+                it.copy(oauthBrowserError = null, oauthErrorMessage = "Failed to open the local OAuth callback port")
             }
             return
         }
 
-        activeLoopbackSocket = socket
-        activeOAuthSession = session
+        val attempt = OAuthAttempt(
+            socket = socket,
+            session = session,
+            clientId = clientId,
+            clientSecret = state.oauthClientSecret.trim().ifEmpty { null },
+            cloudCodeBaseUrl = state.customBaseUrl.trim().ifEmpty { AntigravityProvider.DEFAULT_CLOUDCODE_BASE },
+        )
+        oauthAttempt = attempt
         _uiState.update {
             it.copy(
                 isOAuthInProgress = true,
                 oauthAuthUrl = session.authUrl,
+                oauthManualCallbackInput = "",
                 oauthErrorMessage = null,
-                oauthStatusMessage = null,
+                oauthBrowserError = null,
                 validationError = null,
             )
         }
 
-        if (launchBrowser) {
-            viewModelScope.launch {
-                _events.emit(AccountEditorEvent.LaunchBrowserOAuth(session.authUrl))
-            }
+        val launchError = launchBrowser?.invoke(session.authUrl)
+        if (launchError != null) {
+            cancelAntigravityOAuth()
+            _uiState.update { it.copy(oauthBrowserError = launchError) }
+            return
         }
 
         oauthJob = viewModelScope.launch {
-            val codeResult = antigravityOAuthManager.awaitLoopbackCode(
-                serverSocket = socket,
-                expectedState = session.pkce.state,
-            )
+            val codeResult = antigravityOAuthManager.awaitLoopbackCode(socket, session)
+            if (oauthAttempt !== attempt) return@launch
             if (codeResult.isSuccess) {
-                completeOAuthCodeExchange(codeResult.getOrThrow(), session)
-            } else if (_uiState.value.isOAuthInProgress) {
+                markOAuthExchanging()
+                completeOAuthCodeExchange(codeResult.getOrThrow(), attempt)
+            } else {
+                clearOAuthAttempt()
                 _uiState.update {
                     it.copy(
                         isOAuthInProgress = false,
+                        oauthAuthUrl = null,
+                        oauthManualCallbackInput = "",
                         oauthErrorMessage = codeResult.exceptionOrNull()?.message ?: "OAuth cancelled",
                     )
                 }
@@ -383,54 +391,59 @@ class AccountEditorViewModel @Inject constructor(
     }
 
     fun submitManualAntigravityCallbackUrl() {
-        val session = activeOAuthSession ?: return
-        val rawUrl = _uiState.value.oauthManualCallbackInput
-        val codeResult = antigravityOAuthManager.parseCallbackUrl(rawUrl, session.pkce.state)
+        val attempt = oauthAttempt ?: return
+        val state = _uiState.value
+        if (state.oauthAuthUrl == null) return
+        val codeResult = antigravityOAuthManager.parseCallbackUrl(state.oauthManualCallbackInput, attempt.session)
         if (codeResult.isFailure) {
             _uiState.update {
                 it.copy(oauthErrorMessage = codeResult.exceptionOrNull()?.message ?: "Invalid callback URL")
             }
             return
         }
-        runCatching { activeLoopbackSocket?.close() }
+        markOAuthExchanging()
         oauthJob?.cancel()
-        viewModelScope.launch {
-            completeOAuthCodeExchange(codeResult.getOrThrow(), session)
+        runCatching { attempt.socket.close() }
+        oauthJob = viewModelScope.launch {
+            completeOAuthCodeExchange(codeResult.getOrThrow(), attempt)
         }
     }
 
     fun cancelAntigravityOAuth() {
         oauthJob?.cancel()
-        oauthJob = null
-        runCatching { activeLoopbackSocket?.close() }
-        activeLoopbackSocket = null
-        activeOAuthSession = null
+        clearOAuthAttempt()
         _uiState.update {
             it.copy(
                 isOAuthInProgress = false,
                 oauthAuthUrl = null,
                 oauthManualCallbackInput = "",
+                oauthErrorMessage = null,
+                oauthBrowserError = null,
             )
         }
     }
 
-    private suspend fun completeOAuthCodeExchange(
-        code: String,
-        session: AntigravityOAuthSession,
-    ) {
-        val current = _uiState.value
+    private fun clearOAuthAttempt() {
+        runCatching { oauthAttempt?.socket?.close() }
+        oauthAttempt = null
+        oauthJob = null
+    }
+
+    private fun markOAuthExchanging() {
+        _uiState.update { it.copy(oauthAuthUrl = null, oauthManualCallbackInput = "", oauthErrorMessage = null) }
+    }
+
+    private suspend fun completeOAuthCodeExchange(code: String, attempt: OAuthAttempt) {
         val result = antigravityOAuthManager.exchangeCodeAndDiscover(
             code = code,
-            redirectUri = session.redirectUri,
-            codeVerifier = session.pkce.codeVerifier,
-            clientId = current.oauthClientId.trim(),
-            clientSecret = current.oauthClientSecret.trim().takeIf { it.isNotEmpty() },
-            cloudCodeBaseUrl = current.customBaseUrl.trim()
-                .ifEmpty { AntigravityProvider.DEFAULT_CLOUDCODE_BASE },
+            redirectUri = attempt.session.redirectUri,
+            codeVerifier = attempt.session.pkce.codeVerifier,
+            clientId = attempt.clientId,
+            clientSecret = attempt.clientSecret,
+            cloudCodeBaseUrl = attempt.cloudCodeBaseUrl,
         )
-
-        activeLoopbackSocket = null
-        activeOAuthSession = null
+        if (oauthAttempt !== attempt) return
+        clearOAuthAttempt()
 
         when (result) {
             is AntigravityOAuthResult.Success -> {
@@ -438,10 +451,7 @@ class AccountEditorViewModel @Inject constructor(
                 _uiState.update { st ->
                     st.copy(
                         isOAuthInProgress = false,
-                        oauthAuthUrl = null,
-                        oauthManualCallbackInput = "",
                         oauthAuthorized = true,
-                        oauthErrorMessage = null,
                         refreshToken = outcome.refreshToken,
                         projectId = outcome.projectId ?: st.projectId,
                         alias = if (st.alias.isBlank() && !outcome.email.isNullOrBlank()) {
@@ -465,12 +475,13 @@ class AccountEditorViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        cancelAntigravityOAuth()
         super.onCleared()
-        runCatching { activeLoopbackSocket?.close() }
     }
 
     fun testConnection() {
         val state = _uiState.value
+        if (state.isOAuthInProgress) return
         val validation = validate(state, requireAlias = false)
         if (validation != null) {
             _uiState.update { it.copy(validationError = validation) }
@@ -493,6 +504,7 @@ class AccountEditorViewModel @Inject constructor(
 
     fun save() {
         val state = _uiState.value
+        if (state.isOAuthInProgress) return
         val validation = validate(state, requireAlias = true)
         if (validation != null) {
             _uiState.update { it.copy(validationError = validation) }
